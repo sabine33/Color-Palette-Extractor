@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Color Palette Extractor</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            max-width: 900px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f5f5f5;
+            color: #333;
+        }
+        
+        h1 {
+            text-align: center;
+            color: #444;
+            margin-bottom: 30px;
+        }
+        
+        .container {
+            background-color: white;
+            border-radius: 10px;
+            padding: 25px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+        }
+        
+        .upload-area {
+            border: 2px dashed #ddd;
+            border-radius: 8px;
+            padding: 40px;
+            text-align: center;
+            margin-bottom: 25px;
+            transition: border 0.3s;
+            cursor: pointer;
+        }
+        
+        .upload-area:hover {
+            border-color: #999;
+        }
+        
+        .upload-area p {
+            margin: 10px 0;
+            color: #666;
+        }
+        
+        .upload-area span {
+            color: #007bff;
+            font-weight: 500;
+        }
+        
+        .preview {
+            margin: 20px 0;
+            text-align: center;
+        }
+        
+        .preview img {
+            max-width: 100%;
+            max-height: 300px;
+            border-radius: 8px;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+        }
+        
+        .colors {
+            margin-top: 30px;
+        }
+        
+        h2 {
+            border-bottom: 1px solid #eee;
+            padding-bottom: 10px;
+            color: #444;
+        }
+        
+        .color-list {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+            gap: 15px;
+            margin-top: 20px;
+        }
+        
+        .color-item {
+            display: flex;
+            align-items: center;
+            background-color: #f9f9f9;
+            border-radius: 8px;
+            overflow: hidden;
+            box-shadow: 0 1px 4px rgba(0, 0, 0, 0.1);
+        }
+        
+        .color-swatch {
+            width: 60px;
+            height: 60px;
+        }
+        
+        .color-info {
+            flex: 1;
+            padding: 10px;
+        }
+        
+        .hex-value {
+            font-family: monospace;
+            font-weight: bold;
+            font-size: 14px;
+        }
+        
+        .color-count {
+            font-size: 12px;
+            color: #666;
+        }
+        
+        .instructions {
+            margin-top: 30px;
+            padding: 15px;
+            background-color: #f0f7ff;
+            border-radius: 8px;
+            font-size: 14px;
+        }
+        
+        .instructions h3 {
+            margin-top: 0;
+            color: #007bff;
+        }
+        
+        .loading {
+            text-align: center;
+            margin: 20px 0;
+            display: none;
+        }
+        
+        .spinner {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #007bff;
+            border-radius: 50%;
+            width: 30px;
+            height: 30px;
+            animation: spin 1s linear infinite;
+            margin: 10px auto;
+        }
+        
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Color Palette Extractor</h1>
+        
+        <div class="upload-area" id="uploadArea">
+            <p>Click to upload an image or paste an image (Ctrl+V) anywhere on this page</p>
+            <p><span>Browse files</span> or drag and drop</p>
+            <input type="file" id="fileInput" accept="image/*" style="display: none;">
+        </div>
+        
+        <div class="loading" id="loading">
+            <div class="spinner"></div>
+            <p>Analyzing colors...</p>
+        </div>
+        
+        <div class="preview" id="preview">
+            <!-- Image preview will be shown here -->
+        </div>
+        
+        <div class="colors" id="colors">
+            <!-- Color results will be shown here -->
+        </div>
+        
+        <div class="instructions">
+            <h3>How to use:</h3>
+            <p>1. Click on the upload area to select an image file, or drag and drop an image.</p>
+            <p>2. You can also copy an image (from a website, screenshot, etc.) and paste it with Ctrl+V (or Cmd+V on Mac).</p>
+            <p>3. The app will extract all colors from the image and display them sorted by frequency (most used first).</p>
+        </div>
+    </div>
+
+    <script>
+        // DOM elements
+        const uploadArea = document.getElementById('uploadArea');
+        const fileInput = document.getElementById('fileInput');
+        const preview = document.getElementById('preview');
+        const colorsContainer = document.getElementById('colors');
+        const loading = document.getElementById('loading');
+        
+        // Quality setting for color extraction (1 = best quality, but slower)
+        const QUALITY = 10;
+        
+        // Handle click on upload area
+        uploadArea.addEventListener('click', () => {
+            fileInput.click();
+        });
+        
+        // Handle file selection
+        fileInput.addEventListener('change', (e) => {
+            if (e.target.files && e.target.files[0]) {
+                processImage(e.target.files[0]);
+            }
+        });
+        
+        // Handle drag and drop
+        uploadArea.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            uploadArea.style.borderColor = '#007bff';
+        });
+        
+        uploadArea.addEventListener('dragleave', () => {
+            uploadArea.style.borderColor = '#ddd';
+        });
+        
+        uploadArea.addEventListener('drop', (e) => {
+            e.preventDefault();
+            uploadArea.style.borderColor = '#ddd';
+            
+            if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+                processImage(e.dataTransfer.files[0]);
+            }
+        });
+        
+        // Handle paste (Ctrl+V)
+        document.addEventListener('paste', (e) => {
+            if (e.clipboardData && e.clipboardData.items) {
+                for (let i = 0; i < e.clipboardData.items.length; i++) {
+                    const item = e.clipboardData.items[i];
+                    if (item.type.indexOf('image') !== -1) {
+                        const blob = item.getAsFile();
+                        processImage(blob);
+                        break;
+                    }
+                }
+            }
+        });
+        
+        // Process the image
+        function processImage(file) {
+            // Show loading indicator
+            loading.style.display = 'block';
+            preview.innerHTML = '';
+            colorsContainer.innerHTML = '';
+            
+            const reader = new FileReader();
+            reader.onload = function(event) {
+                const img = new Image();
+                img.onload = function() {
+                    // Display the image preview
+                    preview.innerHTML = `<img src="${event.target.result}" alt="Preview">`;
+                    
+                    // Extract colors
+                    extractColors(img);
+                };
+                img.src = event.target.result;
+            };
+            reader.readAsDataURL(file);
+        }
+        
+        // Extract colors from image
+        function extractColors(img) {
+            // Create canvas to analyze image
+            const canvas = document.createElement('canvas');
+            const ctx = canvas.getContext('2d');
+            
+            // Set dimensions (scale down for performance if needed)
+            const maxWidth = 500;
+            let width = img.width;
+            let height = img.height;
+            
+            if (width > maxWidth) {
+                const ratio = maxWidth / width;
+                width = maxWidth;
+                height = height * ratio;
+            }
+            
+            canvas.width = width;
+            canvas.height = height;
+            
+            // Draw image on canvas
+            ctx.drawImage(img, 0, 0, width, height);
+            
+            // Get pixel data
+            const imageData = ctx.getImageData(0, 0, width, height);
+            const data = imageData.data;
+            
+            // Object to store color frequencies
+            const colorMap = {};
+            
+            // Sample pixels (using quality setting to skip some pixels for performance)
+            for (let i = 0; i < data.length; i += 4 * QUALITY) {
+                const r = data[i];
+                const g = data[i + 1];
+                const b = data[i + 2];
+                
+                // Convert to hex
+                const hex = rgbToHex(r, g, b);
+                
+                // Count frequency
+                if (colorMap[hex]) {
+                    colorMap[hex]++;
+                } else {
+                    colorMap[hex] = 1;
+                }
+            }
+            
+            // Convert to array and sort by frequency (descending)
+            const sortedColors = Object.keys(colorMap)
+                .map(hex => ({
+                    hex,
+                    count: colorMap[hex],
+                    percentage: ((colorMap[hex] / Object.values(colorMap).reduce((a, b) => a + b, 0)) * 100).toFixed(2)
+                }))
+                .sort((a, b) => b.count - a.count);
+            
+            // Hide loading and display results
+            setTimeout(() => {
+                loading.style.display = 'none';
+                displayColors(sortedColors);
+            }, 100);
+        }
+        
+        // Convert RGB to hex
+        function rgbToHex(r, g, b) {
+            return '#' + [r, g, b].map(x => {
+                const hex = Math.round(x).toString(16);
+                return hex.length === 1 ? '0' + hex : hex;
+            }).join('');
+        }
+        
+        // Display the colors
+        function displayColors(colors) {
+            if (colors.length === 0) {
+                colorsContainer.innerHTML = '<p>No colors found in the image.</p>';
+                return;
+            }
+            
+            // Create result heading
+            const heading = document.createElement('h2');
+            heading.textContent = `Colors Found: ${colors.length}`;
+            colorsContainer.innerHTML = '';
+            colorsContainer.appendChild(heading);
+            
+            // Create color list
+            const colorList = document.createElement('div');
+            colorList.className = 'color-list';
+            
+            colors.forEach(color => {
+                const colorItem = document.createElement('div');
+                colorItem.className = 'color-item';
+                
+                const swatch = document.createElement('div');
+                swatch.className = 'color-swatch';
+                swatch.style.backgroundColor = color.hex;
+                
+                const info = document.createElement('div');
+                info.className = 'color-info';
+                
+                const hex = document.createElement('div');
+                hex.className = 'hex-value';
+                hex.textContent = color.hex;
+                
+                const count = document.createElement('div');
+                count.className = 'color-count';
+                count.textContent = `${color.count} pixels (${color.percentage}%)`;
+                
+                info.appendChild(hex);
+                info.appendChild(count);
+                
+                colorItem.appendChild(swatch);
+                colorItem.appendChild(info);
+                
+                colorList.appendChild(colorItem);
+            });
+            
+            colorsContainer.appendChild(colorList);
+        }
+    </script>
+</body>
+</html>
